@@ -1,0 +1,13 @@
+{
+  "name": "telegram-file-bot",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js",
+    "dev": "nodemon main.js"
+  },
+  "dependencies": {
+    "telegraf": "^4.12.2",
+    "nedb": "^1.8.0"
+  }
+}
