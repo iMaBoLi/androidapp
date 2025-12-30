@@ -17,7 +17,6 @@ require('./handlers/start')(bot);
 require('./handlers/text')(bot);
 
 console.log('🔌 Loading plugins...');
-// لود همه پلاگین‌ها
 try {
     require('./plugins/admin')(bot);
     console.log('✅ Admin plugin loaded');
@@ -39,63 +38,64 @@ try {
     console.error('❌ Error loading plugins:', error.message);
 }
 
-// Middleware برای لاگ همه پیام‌ها
 bot.use(async (ctx, next) => {
     console.log(`📨 Update: ${ctx.updateType} | User: ${ctx.from?.id} | Text: ${ctx.message?.text || 'No text'}`);
     await next();
 });
 
-// هندلر خطا
 bot.catch((err, ctx) => {
     console.error('❌ Bot error:', err);
     if (ctx.chat) {
-        ctx.reply('⚠️ خطایی رخ داد! لطفا دوباره تلاش کنید.');
+        ctx.reply('⚠️ **An unexpected error occurred!**\nPlease try again later.');
     }
 });
 
-// هندلر برای دستورات ناشناخته
-bot.on('text', (ctx) => {
+bot.on('text', (ctx, next) => {
     if (ctx.message.text.startsWith('/')) {
-        console.log(`⚠️ Unknown command: ${ctx.message.text}`);
-        ctx.reply('❌ دستور نامعتبر! از /help استفاده کنید.');
+        const knownCommands = ['/start', '/help', '/mystats', '/invite', '/panel', '/stats', '/broadcast', '/test'];
+        const command = ctx.message.text.split(' ')[0];
+        
+        if (!knownCommands.includes(command)) {
+            console.log(`⚠️ Unknown command: ${command}`);
+            return ctx.reply('❌ **Invalid Command!**\nUse /help to see the available options.');
+        }
     }
+    return next();
 });
 
-// کامند help عمومی
 bot.command('help', (ctx) => {
-    const helpText = `🎮 *دستورات ربات*\n\n` +
-                    `🔸 *برای همه:*\n` +
-                    `/start - شروع کار با ربات\n` +
-                    `/help - نمایش راهنما\n` +
-                    `/mystats - آمار شما\n` +
-                    `/invite - دعوت دوستان\n\n` +
-                    `🔸 *برای ادمین:*\n` +
-                    `/panel - پنل مدیریت\n` +
-                    `/stats - آمار ربات\n` +
-                    `/broadcast - ارسال همگانی\n\n` +
-                    `📤 *آپلود فایل:*\n` +
-                    `فایل خود را ارسال کنید\n(فقط ادمین‌ها می‌توانند آپلود کنند)\n\n` +
-                    `🔗 *دریافت فایل:*\n` +
-                    `لینک را باز کنید یا\n/start کد_فایل`;
+    const helpText = `🎮 **Bot Command Guide**\n\n` +
+                    `🔸 **User Commands:**\n` +
+                    `/start - Start the bot\n` +
+                    `/help - Show help menu\n` +
+                    `/mystats - View your statistics\n` +
+                    `/invite - Invite friends\n\n` +
+                    `🔸 **Admin Commands:**\n` +
+                    `/panel - Management panel\n` +
+                    `/stats - System statistics\n` +
+                    `/broadcast - Send global message\n\n` +
+                    `📤 **Uploading Files:**\n` +
+                    `Send a file to the bot\n(Authorized admins only)\n\n` +
+                    `🔗 **Accessing Files:**\n` +
+                    `Open the link or use\n/start [file_code]`;
     
-    ctx.reply(helpText);
+    ctx.replyWithMarkdown(helpText);
 });
 
-// تست کامند
 bot.command('test', (ctx) => {
     console.log('✅ Test command received');
-    ctx.reply('✅ ربات فعال است! همه چیز اوکی.');
+    ctx.reply('✅ **System Online!** Everything is working perfectly.');
 });
 
 bot.launch()
     .then(() => {
         console.log('\n🚀 Bot started successfully!');
         console.log(`🤖 Bot: @${bot.botInfo.username}`);
-        console.log('📊 Test commands:');
-        console.log('  /test - تست ربات');
-        console.log('  /help - راهنما');
-        console.log('  /panel - پنل ادمین');
-        console.log('\n👨‍💻 Send a file to upload');
+        console.log('📊 Quick Commands:');
+        console.log('  /test  - Check status');
+        console.log('  /help  - Commands guide');
+        console.log('  /panel - Admin panel');
+        console.log('\n👨‍💻 Ready for file processing');
         console.log('====================================\n');
     })
     .catch(err => {
