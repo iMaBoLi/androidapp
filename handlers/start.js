@@ -44,13 +44,13 @@ module.exports = function(bot) {
                         $set: { referred_by: inviter }
                     }, { upsert: true });
                 }
-                return ctx.reply('Welcome! Referral system activated.');
+                return ctx.reply('✨ **Welcome!**\n\n🎁 You have been successfully invited. The referral system is now active for your account!');
             }
             
             const code = payload;
             dbs.files.findOne({ code }, async (err, file) => {
                 if (err || !file) {
-                    return ctx.reply('File not found or expired.');
+                    return ctx.reply('⚠️ **File Not Found!**\n\n❌ The file you are looking for does not exist or has been removed from our servers.');
                 }
                 
                 const canJoin = await checkChannelJoin(bot, userId);
@@ -60,10 +60,10 @@ module.exports = function(bot) {
                     });
                     
                     const buttons = channels.map(channel => [
-                        { text: `Join ${channel.title || 'Channel'}`, url: channel.invite_link || `https://t.me/${channel.username || channel.chat_id}` }
+                        { text: `📢 Join ${channel.title || 'Required Channel'}`, url: channel.invite_link || `https://t.me/${channel.username || channel.chat_id}` }
                     ]);
                     
-                    return ctx.reply('Please join required channels first:', {
+                    return ctx.reply('🔒 **Access Restricted!**\n\nTo download this file, you must first join our official channels. Once you have joined, click the file link again:\n\n👇 **Join the channels below:**', {
                         reply_markup: {
                             inline_keyboard: buttons
                         }
@@ -78,18 +78,18 @@ module.exports = function(bot) {
                     );
                     
                     dbs.files.update({ code }, { $inc: { downloads: 1 } });
-                    ctx.reply(`File sent! Will delete in ${config.DELETE_TIME/1000}s.`);
+                    ctx.reply(`✅ **File Prepared Successfully!**\n\n⏱ Due to security and copyright policies, this file will be automatically deleted in **${config.DELETE_TIME/1000} seconds**.\n\n📥 Please **Save to Downloads** or **Forward** it immediately.`);
                     
                     setTimeout(() => {
                         ctx.telegram.deleteMessage(ctx.chat.id, sent.message_id).catch(() => {});
                     }, config.DELETE_TIME);
                     
                 } catch (error) {
-                    ctx.reply('Error sending file.');
+                    ctx.reply('❌ **Transfer Error!**\n\nSomething went wrong while sending the file. Please try again in a few moments.');
                 }
             });
         } else {
-            ctx.reply('Welcome to File Storage Bot! Send me a file.');
+            ctx.reply(`👋 **Hello ${ctx.from.first_name}!**\n\nWelcome to our **High-Speed File Storage Bot**.\n\n🚀 **Features:**\n🔹 Secure Cloud Storage\n🔹 Instant File Sharing\n🔹 Referral Rewards\n\n📤 **Want to store a file?** Just send any file (Video, Document, or Photo) directly to this chat!`);
         }
     });
 };
