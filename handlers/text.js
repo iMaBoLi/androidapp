@@ -10,33 +10,36 @@ module.exports = function(bot) {
         const text = ctx.message.text;
         
         if (utils.isAdmin(userId)) {
+            // --- SETTING: AUTO-DELETE TIME ---
             if (userSession.waitingForDeleteTime) {
                 const time = parseInt(text);
                 if (isNaN(time) || time < 5) {
-                    ctx.reply('Invalid time! Minimum 5 seconds.');
+                    ctx.reply('⚠️ **Invalid Input!**\n\nPlease enter a numeric value. The minimum safety duration is **5 seconds**.');
                 } else {
                     config.DELETE_TIME = time * 1000;
-                    ctx.reply(`Delete time set to ${time} seconds.`);
+                    ctx.reply(`✅ **Configuration Updated!**\n\nFile self-destruct timer has been set to **${time} seconds**.`);
                     session.clearSession(userId);
                 }
                 return;
             }
             
+            // --- SETTING: MAX FILE SIZE ---
             if (userSession.waitingForFileSize) {
                 const size = parseInt(text);
                 if (isNaN(size) || size < 1) {
-                    ctx.reply('Invalid size! Minimum 1MB.');
+                    ctx.reply('⚠️ **Invalid Input!**\n\nPlease enter a valid number. The minimum allowed size is **1MB**.');
                 } else {
                     config.MAX_FILE_SIZE = size;
-                    ctx.reply(`Max file size set to ${size}MB.`);
+                    ctx.reply(`✅ **Configuration Updated!**\n\nMaximum upload limit is now restricted to **${size}MB**.`);
                     session.clearSession(userId);
                 }
                 return;
             }
             
+            // --- ACTION: ADD CHANNEL (FORCE JOIN) ---
             if (userSession.waitingForChannel) {
                 if (text === '/cancel') {
-                    ctx.reply('Cancelled.');
+                    ctx.reply('🚫 **Action Cancelled.** Returning to main menu...');
                     session.clearSession(userId);
                     return;
                 }
@@ -51,20 +54,21 @@ module.exports = function(bot) {
                             added_at: Date.now(),
                             added_by: userId
                         });
-                        ctx.reply(`Channel "${chat.title}" added.`);
+                        ctx.reply(`🎉 **Success!**\n\nThe channel **"${chat.title}"** is now linked. Users must join this channel to access files.`);
                         session.clearSession(userId);
                     } else {
-                        ctx.reply('Not a channel/supergroup.');
+                        ctx.reply('❌ **Verification Failed!**\n\nThe ID/Username provided does not belong to a Channel or Supergroup.');
                     }
                 } catch (error) {
-                    ctx.reply('Error: Invalid channel ID or bot not admin.');
+                    ctx.reply('⚠️ **Connection Error!**\n\nUnable to find the channel. Ensure the Bot is an **Administrator** in that channel and the ID is correct.');
                 }
                 return;
             }
             
+            // --- ACTION: SET ADVERTISEMENT ---
             if (userSession.waitingForAd) {
                 if (text === '/cancel') {
-                    ctx.reply('Cancelled.');
+                    ctx.reply('🚫 **Action Cancelled.** Advertisement settings unchanged.');
                     session.clearSession(userId);
                     return;
                 }
@@ -84,10 +88,10 @@ module.exports = function(bot) {
                         });
                     });
                     
-                    ctx.reply('Advertisement set!');
+                    ctx.reply('📢 **Advertisement Published!**\n\nYour global ad message has been updated and will be displayed to users.');
                     session.clearSession(userId);
                 } catch (error) {
-                    ctx.reply('Error setting ad.');
+                    ctx.reply('❌ **Failed to set Ad!**\n\nPlease check your backup channel configuration and permissions.');
                 }
                 return;
             }
@@ -95,6 +99,6 @@ module.exports = function(bot) {
         
         if (text.startsWith('/')) return;
         
-        ctx.reply('Send a file to get a shareable link.');
+        ctx.reply('📤 **Ready to Share?**\n\nSimply send any file here, and I will generate a high-speed, secure download link for you!');
     });
 };
