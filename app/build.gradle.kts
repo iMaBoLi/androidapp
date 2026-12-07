@@ -10,8 +10,8 @@ android {
         applicationId = "com.imaboli.vibemusic"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -32,16 +32,3 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-
-// Fetch the open-source Vazirmatn font before Android resource processing.
-val downloadVazirmatn by tasks.registering {
-    val fontFile = layout.projectDirectory.file("src/main/res/font/vazirmatn_regular.ttf")
-    outputs.file(fontFile)
-    doLast {
-        fontFile.asFile.parentFile.mkdirs()
-        java.net.URL("https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Regular.ttf").openStream().use { input ->
-            fontFile.asFile.outputStream().use { output -> input.copyTo(output) }
-        }
-    }
-}
-tasks.named("preBuild").configure { dependsOn(downloadVazirmatn) }
