@@ -1,8 +1,9 @@
 package com.imaboli.vibemusic
-
 import android.Manifest
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,8 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,162 +23,71 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
+import androidx.media3.common.*
+import androidx.media3.session.*
 import com.google.common.util.concurrent.MoreExecutors
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
 import java.util.Locale
 
-private data class Song(val id:String,val title:String,val artist:String,val album:String,val duration:Long,val uri:Uri)
+private data class Song(val id:String,val title:String,val artist:String,val duration:Long,val uri:Uri)
+private enum class ThemeMode{SYSTEM,LIGHT,DARK}
+private enum class Lang{FA,EN}
+private val cyan=Color(0xFF79DFFF)
+private val violet=Color(0xFFB69AFF)
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); setContent { VibeApp() } }
-}
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{VibeApp()}}}
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun VibeApp() {
-    val context= LocalContext.current
-    val bg=Color(0xFF101114); val panel=Color(0xFF1B1D22); val lime=Color(0xFFB7F36B)
-    var songs by remember { mutableStateOf(emptyList<Song>()) }
-    var query by remember { mutableStateOf("") }
-    var favorites by remember { mutableStateOf(emptySet<String>()) }
-    var favoriteOnly by remember { mutableStateOf(false) }
-    var player by remember { mutableStateOf<MediaController?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var currentId by remember { mutableStateOf("") }
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var allowed by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission())==PackageManager.PERMISSION_GRANTED) }
-
-    fun scan() {
-        val out= mutableListOf<Song>(); val collection=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM,MediaStore.Audio.Media.DURATION)
-        context.contentResolver.query(collection,projection,"${MediaStore.Audio.Media.IS_MUSIC} != 0",null,"${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { c ->
-            val id=c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID); val title=c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artist=c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST); val album=c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM); val dur=c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            while(c.moveToNext()) {
-                val key=c.getLong(id).toString()
-                out += Song(key,c.getString(title)?: "بدون عنوان",c.getString(artist)?.takeUnless{it=="<unknown>"}?:"هنرمند ناشناس",c.getString(album)?.takeUnless{it=="<unknown>"}?:"آلبوم ناشناس",c.getLong(dur),Uri.withAppendedPath(collection,key))
-            }
-        }
-        songs=out
-    }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed=it; if(it) scan() }
-    LaunchedEffect(Unit) {
-        val token=SessionToken(context,ComponentName(context,PlaybackService::class.java))
-        val future=MediaController.Builder(context,token).buildAsync()
-        future.addListener({ player=runCatching{future.get()}.getOrNull() },MoreExecutors.directExecutor())
-        if(allowed) scan()
-        favorites=context.getSharedPreferences("vibe",0).getStringSet("favorites",emptySet())?.toSet()?:emptySet()
-    }
-    DisposableEffect(player) {
-        val p=player
-        val listener=object:Player.Listener {
-            override fun onIsPlayingChanged(value:Boolean){playing=value}
-            override fun onMediaItemTransition(item:MediaItem?,reason:Int){currentId=item?.mediaId.orEmpty()}
-        }
-        p?.addListener(listener); onDispose{p?.removeListener(listener)}
-    }
-    LaunchedEffect(player) {
-        while(true){player?.let{position=it.currentPosition.coerceAtLeast(0);duration=it.duration.takeIf{d->d>0}?:0;playing=it.isPlaying;currentId=it.currentMediaItem?.mediaId.orEmpty()};delay(500)}
-    }
-    val visible=songs.filter{(!favoriteOnly||it.id in favorites)&&(query.isBlank()||it.title.contains(query,true)||it.artist.contains(query,true)||it.album.contains(query,true))}
-    val current=songs.firstOrNull{it.id==currentId}
-
-    MaterialTheme(colorScheme=darkColorScheme(background=bg,surface=panel,primary=lime,onPrimary=Color(0xFF151711),onBackground=Color.White,onSurface=Color.White,secondary=Color.LightGray)) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Box(Modifier.fillMaxSize().background(bg)) {
-                Column(Modifier.fillMaxSize().padding(horizontal=20.dp)) {
-                    Spacer(Modifier.height(24.dp))
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("VIBE MUSIC",color=lime,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
-                            Text("موسیقی تو، حال خوب تو",fontSize=25.sp,fontWeight=FontWeight.Bold)
-                        }
-                        Box(Modifier.size(46.dp).clip(CircleShape).background(panel),contentAlignment=Alignment.Center){Icon(Icons.Default.GraphicEq,null,tint=lime,modifier=Modifier.size(26.dp))}
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("جست‌وجوی آهنگ، هنرمند یا آلبوم…")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true,shape=RoundedCornerShape(18.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=panel,focusedContainerColor=panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=lime))
-                    Spacer(Modifier.height(18.dp))
-                    Row(verticalAlignment=Alignment.CenterVertically){Text("کتابخانه",fontSize=21.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text("${songs.size} آهنگ",color=Color.LightGray,fontSize=13.sp)}
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        FilterChip(selected=!favoriteOnly,onClick={favoriteOnly=false},label={Text("همه آهنگ‌ها")})
-                        Spacer(Modifier.width(8.dp))
-                        FilterChip(selected=favoriteOnly,onClick={favoriteOnly=true},label={Text("علاقه‌مندی‌ها")},leadingIcon={Icon(Icons.Default.Favorite,null,modifier=Modifier.size(16.dp))})
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick={if(allowed)scan() else permission.launch(audioPermission())}){Icon(Icons.Default.Refresh,"اسکن مجدد",tint=lime)}
-                    }
-                    if(!allowed) {
-                        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.FolderOpen,null,tint=lime,modifier=Modifier.size(50.dp));Text("برای نمایش آهنگ‌ها دسترسی صوتی لازم است");Button(onClick={permission.launch(audioPermission())}){Text("دادن دسترسی")}}}
-                    } else if(visible.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.MusicOff,null,tint=Color.Gray,modifier=Modifier.size(48.dp));Text(if(songs.isEmpty())"هنوز آهنگی پیدا نکردم" else "نتیجه‌ای پیدا نشد",color=Color.LightGray);if(songs.isEmpty())Text("فایل‌های موسیقی گوشی را اسکن کن",color=Color.Gray,fontSize=12.sp)}}
-                    } else {
-                        LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=if(current!=null)112.dp else 24.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                            items(visible,key={it.id}) { song ->
-                                SongRow(song,song.id==currentId,song.id in favorites,{
-                                    val p=player?:return@SongRow
-                                    val queue=songs.map{s->MediaItem.Builder().setMediaId(s.id).setUri(s.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist).setAlbumTitle(s.album).build()).build()}
-                                    p.setMediaItems(queue,songs.indexOfFirst{it.id==song.id},0L);p.prepare();p.play()
-                                },{
-                                    favorites=if(song.id in favorites)favorites-song.id else favorites+song.id
-                                    context.getSharedPreferences("vibe",0).edit().putStringSet("favorites",favorites).apply()
-                                })
-                            }
-                        }
-                    }
-                }
-                AnimatedVisibility(visible=current!=null,modifier=Modifier.align(Alignment.BottomCenter)) {
-                    current?.let { MiniPlayer(it,playing,position,duration,{player?.let{p->if(p.isPlaying)p.pause() else p.play()}},{player?.seekToNextMediaItem()},{player?.seekToPreviousMediaItem()},{player?.seekTo(it)}) }
-                }
-            }
-        }
-    }
+@Composable private fun VibeApp(){
+ val c=LocalContext.current;val prefs=remember{c.getSharedPreferences("vibe",0)}
+ var theme by remember{mutableStateOf(runCatching{ThemeMode.valueOf(prefs.getString("theme","SYSTEM")!!)}.getOrDefault(ThemeMode.SYSTEM))}
+ var lang by remember{mutableStateOf(runCatching{Lang.valueOf(prefs.getString("lang",if(Locale.getDefault().language=="fa")"FA" else "EN")!!)}.getOrDefault(Lang.EN))}
+ val fa=lang==Lang.FA;val dark=when(theme){ThemeMode.SYSTEM->isSystemInDarkTheme();ThemeMode.DARK->true;ThemeMode.LIGHT->false}
+ val words=if(fa)listOf("موسیقی، با حال‌وهوای تو","کتابخانه","جست‌وجوی آهنگ یا هنرمند","همه","علاقه‌مندی‌ها","آهنگ","آهنگی پیدا نشد","اسکن دوباره","دسترسی صوتی لازم است","دادن دسترسی","تنظیمات","ظاهر","طبق سیستم","روشن","تیره","زبان","در حال پخش","هنرمند ناشناس","بستن") else listOf("Music that moves with you","Your library","Search songs or artists","All songs","Favorites","songs","No music found","Rescan","Audio access required","Grant access","Settings","Appearance","System","Light","Dark","Language","Now playing","Unknown artist","Close")
+ val bg=if(dark)Color(0xFF080D19)else Color(0xFFF0F4FA);val fg=if(dark)Color.White else Color(0xFF172033);val muted=if(dark)Color(0xFFADB8CC)else Color(0xFF68758C);val glass=if(dark)Color(0xFF17243A).copy(alpha=.82f)else Color.White.copy(alpha=.82f);val accent=if(dark)cyan else Color(0xFF2868B8)
+ var songs by remember{mutableStateOf(emptyList<Song>())};var query by remember{mutableStateOf("")};var favorites by remember{mutableStateOf(prefs.getStringSet("favorites",emptySet())?.toSet()?:emptySet())};var favOnly by remember{mutableStateOf(false)}
+ var player by remember{mutableStateOf<MediaController?>(null)};var currentId by remember{mutableStateOf("")};var playing by remember{mutableStateOf(false)};var pos by remember{mutableLongStateOf(0L)};var dur by remember{mutableLongStateOf(0L)};var expanded by remember{mutableStateOf(false)};var settings by remember{mutableStateOf(false)}
+ var allowed by remember{mutableStateOf(ContextCompat.checkSelfPermission(c,permission())==PackageManager.PERMISSION_GRANTED)}
+ fun scan(){val base=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;val cols=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.DURATION);val out=mutableListOf<Song>();c.contentResolver.query(base,cols,MediaStore.Audio.Media.IS_MUSIC+" != 0",null,MediaStore.Audio.Media.TITLE+" COLLATE NOCASE ASC")?.use{cur->while(cur.moveToNext()){val id=cur.getLong(0).toString();out+=Song(id,cur.getString(1)?:"Unknown",cur.getString(2)?.takeUnless{it=="<unknown>"}?:words[17],cur.getLong(3),Uri.withAppendedPath(base,id))}};songs=out}
+ val ask=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){allowed=it;if(it)scan()}
+ LaunchedEffect(Unit){val token=SessionToken(c,ComponentName(c,PlaybackService::class.java));val f=MediaController.Builder(c,token).buildAsync();f.addListener({player=runCatching{f.get()}.getOrNull()},MoreExecutors.directExecutor());if(allowed)scan()}
+ DisposableEffect(player){val p=player;val l=object:Player.Listener{override fun onIsPlayingChanged(v:Boolean){playing=v};override fun onMediaItemTransition(i:MediaItem?,r:Int){currentId=i?.mediaId.orEmpty()}};p?.addListener(l);onDispose{p?.removeListener(l)}}
+ LaunchedEffect(player){while(true){player?.let{pos=it.currentPosition.coerceAtLeast(0);dur=it.duration.takeIf{x->x>0}?:0;playing=it.isPlaying;currentId=it.currentMediaItem?.mediaId.orEmpty()};delay(400)}}
+ val filtered=songs.filter{(!favOnly||it.id in favorites)&&(query.isBlank()||it.title.contains(query,true)||it.artist.contains(query,true))}
+ val current=songs.firstOrNull{it.id==currentId}
+ MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=accent,secondary=violet,background=bg,surface=glass,onSurface=fg,onBackground=fg)else lightColorScheme(primary=accent,secondary=violet,background=bg,surface=glass,onSurface=fg,onBackground=fg)){
+ CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if(fa)LayoutDirection.Rtl else LayoutDirection.Ltr){
+ Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if(dark)listOf(Color(0xFF142744),bg,Color(0xFF160F27))else listOf(Color(0xFFE0F2FF),bg,Color(0xFFF0E8FF))))){
+ Column(Modifier.fillMaxSize().padding(horizontal=18.dp)){
+ Spacer(Modifier.height(24.dp));Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("VIBE MUSIC",color=accent,fontWeight=FontWeight.Black,letterSpacing=3.sp);Text(words[0],color=fg,fontSize=23.sp,fontWeight=FontWeight.Bold)};IconButton(onClick={settings=true},modifier=Modifier.background(glass,CircleShape)){Icon(Icons.Default.Settings,null,tint=fg)}}
+ Spacer(Modifier.height(18.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),placeholder={Text(words[2],color=muted)},leadingIcon={Icon(Icons.Default.Search,null,tint=muted)},singleLine=true,shape=RoundedCornerShape(22.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=glass,focusedContainerColor=glass,unfocusedBorderColor=Color.Transparent,focusedBorderColor=accent,focusedTextColor=fg,unfocusedTextColor=fg))
+ Spacer(Modifier.height(16.dp));Row(verticalAlignment=Alignment.CenterVertically){Text(words[1],fontSize=21.sp,fontWeight=FontWeight.Bold,color=fg,modifier=Modifier.weight(1f));Text(songs.size.toString()+" "+words[5],color=muted)}
+ Row(verticalAlignment=Alignment.CenterVertically){FilterChip(!favOnly,{favOnly=false},label={Text(words[3])});Spacer(Modifier.width(8.dp));FilterChip(favOnly,{favOnly=true},label={Text(words[4])});Spacer(Modifier.weight(1f));IconButton(onClick={if(allowed)scan()else ask.launch(permission())}){Icon(Icons.Default.Refresh,null,tint=accent)}}
+ if(!allowed)Empty(words[8],words[9],fg,muted){ask.launch(permission())}else if(filtered.isEmpty())Empty(words[6],words[7],fg,muted){scan()}else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(top=8.dp,bottom=if(current!=null)110.dp else 24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){items(filtered,key={it.id}){s->SongRow(s,s.id==currentId,s.id in favorites,glass,fg,muted,accent,{val p=player?:return@SongRow;val q=songs.map{x->MediaItem.Builder().setMediaId(x.id).setUri(x.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(x.title).setArtist(x.artist).build()).build()};p.setMediaItems(q,songs.indexOfFirst{it.id==s.id},0);p.prepare();p.play()}){favorites=if(s.id in favorites)favorites-s.id else favorites+s.id;prefs.edit().putStringSet("favorites",favorites).apply()}}}
+ }
+ AnimatedVisibility(current!=null,Modifier.align(Alignment.BottomCenter)){current?.let{Mini(it,playing,pos,dur,glass,fg,muted,accent,{expanded=true},{player?.let{p->if(p.isPlaying)p.pause()else p.play()}},{player?.seekToPreviousMediaItem()},{player?.seekToNextMediaItem()})}}
+ if(expanded&&current!=null)FullPlayer(current,playing,pos,dur,accent,player,{expanded=false},{player?.let{p->if(p.isPlaying)p.pause()else p.play()}},{player?.seekToPreviousMediaItem()},{player?.seekToNextMediaItem()},{player?.seekTo(it)},{player?.let{it.shuffleModeEnabled=!it.shuffleModeEnabled}},{player?.let{it.repeatMode=if(it.repeatMode==Player.REPEAT_MODE_ONE)Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE}})
+ if(settings)AlertDialog(onDismissRequest={settings=false},containerColor=glass,title={Text(words[10],color=fg)},text={Column{Text(words[11],color=fg,fontWeight=FontWeight.Bold);ThemeMode.values().forEach{m->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==m,{theme=m;prefs.edit().putString("theme",m.name).apply()});Text(words[12+m.ordinal],color=fg)}};Divider();Text(words[15],color=fg);Row(verticalAlignment=Alignment.CenterVertically){RadioButton(fa,{lang=Lang.FA;prefs.edit().putString("lang","FA").apply()});Text("فارسی",color=fg);RadioButton(!fa,{lang=Lang.EN;prefs.edit().putString("lang","EN").apply()});Text("English",color=fg)}}},confirmButton={TextButton(onClick={settings=false}){Text(words[18])}})
+ }
+ }
+ }
 }
 
-@Composable
-private fun SongRow(song:Song,active:Boolean,favorite:Boolean,onPlay:()->Unit,onFavorite:()->Unit) {
-    val lime=MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if(active)Color(0xFF282D22)else Color.Transparent).clickable(onClick=onPlay).padding(horizontal=10.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF292C32)),contentAlignment=Alignment.Center){Icon(if(active)Icons.Default.Equalizer else Icons.Default.MusicNote,null,tint=if(active)lime else Color.LightGray)}
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)){Text(song.title,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(active)lime else Color.White,fontWeight=FontWeight.SemiBold);Text(song.artist,maxLines=1,overflow=TextOverflow.Ellipsis,color=Color(0xFF9B9EA7),fontSize=12.sp)}
-        IconButton(onClick=onFavorite){Icon(if(favorite)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=if(favorite)Color(0xFFFF7088)else Color.Gray,modifier=Modifier.size(20.dp))}
-        Text(time(song.duration),color=Color.Gray,fontSize=11.sp)
-    }
-}
-
-@Composable
-private fun MiniPlayer(song:Song,playing:Boolean,position:Long,duration:Long,onToggle:()->Unit,onNext:()->Unit,onPrev:()->Unit,onSeek:(Long)->Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF303A27),Color(0xFF202329)))).padding(horizontal=14.dp,vertical=10.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF424B37)),contentAlignment=Alignment.Center){Icon(Icons.Default.Album,null,tint=Color(0xFFB7F36B))}
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)){Text(song.title,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold,fontSize=13.sp);Text(song.artist,color=Color.LightGray,maxLines=1,fontSize=11.sp)}
-            IconButton(onClick=onPrev){Icon(Icons.Default.SkipPrevious,null,tint=Color.White)}
-            IconButton(onClick=onToggle){Icon(if(playing)Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled,null,tint=Color(0xFFB7F36B),modifier=Modifier.size(32.dp))}
-            IconButton(onClick=onNext){Icon(Icons.Default.SkipNext,null,tint=Color.White)}
-        }
-        Slider(value=if(duration>0)position.coerceIn(0,duration).toFloat()else 0f,onValueChange={onSeek(it.toLong())},valueRange=0f..duration.coerceAtLeast(1).toFloat(),modifier=Modifier.height(22.dp),colors=SliderDefaults.colors(thumbColor=Color(0xFFB7F36B),activeTrackColor=Color(0xFFB7F36B)))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(time(position),color=Color.LightGray,fontSize=10.sp);Text(time(duration),color=Color.LightGray,fontSize=10.sp)}
-    }
-}
-private fun audioPermission()=if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-private fun time(ms:Long):String {val sec=(ms/1000).coerceAtLeast(0);return String.format(Locale.US,"%d:%02d",sec/60,sec%60)}
+@Composable private fun Empty(title:String,action:String,fg:Color,muted:Color,onClick:()->Unit){Box(Modifier.fillMaxWidth().fillMaxHeight(.8f),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.MusicOff,null,tint=muted,modifier=Modifier.size(52.dp));Text(title,color=fg);Button(onClick=onClick){Text(action)}}}}
+@Composable private fun Art(uri:Uri,modifier:Modifier=Modifier){val c=LocalContext.current;val bmp by produceState<android.graphics.Bitmap?>(null,uri){value=withContext(Dispatchers.IO){runCatching{val r=MediaMetadataRetriever();r.setDataSource(c,uri);val b=r.embeddedPicture;r.release();b?.let{BitmapFactory.decodeByteArray(it,0,it.size)}}.getOrNull()}};Box(modifier.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF174B79),Color(0xFF68428B)))),contentAlignment=Alignment.Center){if(bmp!=null)Image(bmp!!.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)else Icon(Icons.Default.MusicNote,null,tint=Color.White,modifier=Modifier.size(30.dp))}}
+@Composable private fun SongRow(s:Song,active:Boolean,fav:Boolean,glass:Color,fg:Color,muted:Color,accent:Color,play:()->Unit,favorite:()->Unit){Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(glass).border(1.dp,Color.White.copy(alpha=.16f),RoundedCornerShape(20.dp)).clickable(onClick=play).padding(10.dp),verticalAlignment=Alignment.CenterVertically){Art(s.uri,Modifier.size(54.dp));Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(s.title,color=if(active)accent else fg,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(s.artist,color=muted,fontSize=12.sp,maxLines=1)};IconButton(onClick=favorite){Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=if(fav)Color(0xFFFF668B)else muted)};Text(clock(s.duration),color=muted,fontSize=10.sp)}}
+@Composable private fun Mini(s:Song,playing:Boolean,pos:Long,dur:Long,glass:Color,fg:Color,muted:Color,accent:Color,expand:()->Unit,toggle:()->Unit,prev:()->Unit,next:()->Unit){Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(25.dp)).background(glass).border(1.dp,Color.White.copy(alpha=.25f),RoundedCornerShape(25.dp)).clickable(onClick=expand).padding(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){Art(s.uri,Modifier.size(44.dp));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(s.title,color=fg,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(s.artist,color=muted,fontSize=11.sp)};IconButton(onClick=prev){Icon(Icons.Default.SkipPrevious,null,tint=fg)};IconButton(onClick=toggle){Icon(if(playing)Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled,null,tint=accent)};IconButton(onClick=next){Icon(Icons.Default.SkipNext,null,tint=fg)}};LinearProgressIndicator(if(dur>0)pos.toFloat()/dur else 0f,Modifier.fillMaxWidth().height(3.dp),color=accent)}}
+@Composable private fun FullPlayer(s:Song,playing:Boolean,pos:Long,dur:Long,accent:Color,p:MediaController?,close:()->Unit,toggle:()->Unit,prev:()->Unit,next:()->Unit,seek:(Long)->Unit,shuffle:()->Unit,repeat:()->Unit){Dialog(close,properties=DialogProperties(usePlatformDefaultWidth=false)){Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF142A4B),Color(0xFF090D19),Color(0xFF24153B)))).padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.SpaceBetween){Row(Modifier.fillMaxWidth()){IconButton(onClick=close){Icon(Icons.Default.KeyboardArrowDown,null,tint=Color.White)};Text("VIBE MUSIC",color=Color.White,fontWeight=FontWeight.Bold)};Art(s.uri,Modifier.fillMaxWidth().aspectRatio(1f).padding(8.dp));Column(horizontalAlignment=Alignment.CenterHorizontally){Text(s.title,color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold,maxLines=1);Text(s.artist,color=Color.LightGray);Slider(if(dur>0)pos.coerceIn(0,dur).toFloat()else 0f,{seek(it.toLong())},valueRange=0f..dur.coerceAtLeast(1).toFloat());Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(clock(pos),color=Color.White);Text(clock(dur),color=Color.White)}};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){IconButton(onClick=shuffle){Icon(Icons.Default.Shuffle,null,tint=if(p?.shuffleModeEnabled==true)accent else Color.White)};IconButton(onClick=prev){Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(38.dp))};IconButton(onClick=toggle,Modifier.size(72.dp).clip(CircleShape).background(Brush.linearGradient(listOf(cyan,violet)))){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.Black,modifier=Modifier.size(40.dp))};IconButton(onClick=next){Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(38.dp))};IconButton(onClick=repeat){Icon(Icons.Default.Repeat,null,tint=if(p?.repeatMode==Player.REPEAT_MODE_ONE)accent else Color.White)}}}}}
+private fun permission()=if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+private fun clock(ms:Long):String{val s=(ms/1000).coerceAtLeast(0);return String.format(Locale.US,"%d:%02d",s/60,s%60)}
