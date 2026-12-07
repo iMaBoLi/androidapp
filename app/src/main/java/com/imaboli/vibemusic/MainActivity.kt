@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
@@ -66,7 +68,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  LaunchedEffect(player){while(true){player?.let{pos=it.currentPosition.coerceAtLeast(0);dur=it.duration.takeIf{x->x>0}?:0;playing=it.isPlaying;currentId=it.currentMediaItem?.mediaId.orEmpty()};delay(400)}}
  val filtered=songs.filter{(!favOnly||it.id in favorites)&&(query.isBlank()||it.title.contains(query,true)||it.artist.contains(query,true))}
  val current=songs.firstOrNull{it.id==currentId}
- MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=accent,secondary=violet,background=bg,surface=glass,onSurface=fg,onBackground=fg)else lightColorScheme(primary=accent,secondary=violet,background=bg,surface=glass,onSurface=fg,onBackground=fg)){
+ MaterialTheme(typography=Typography(defaultFontFamily=FontFamily(Font(com.imaboli.vibemusic.R.font.vazirmatn_regular))),colorScheme=if(dark)darkColorScheme(primary=accent,secondary=violet,background=bg,surface=glass,onSurface=fg,onBackground=fg)else lightColorScheme(primary=accent,secondary=violet,background=bg,surface=glass,onSurface=fg,onBackground=fg)){
  CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if(fa)LayoutDirection.Rtl else LayoutDirection.Ltr){
  Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if(dark)listOf(Color(0xFF142744),bg,Color(0xFF160F27))else listOf(Color(0xFFE0F2FF),bg,Color(0xFFF0E8FF))))){
  Column(Modifier.fillMaxSize().padding(horizontal=18.dp)){
