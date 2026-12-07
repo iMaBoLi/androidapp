@@ -8,8 +8,8 @@
     <application
         android:allowBackup="true"
         android:label="Vibe Music"
-        android:icon="@drawable/ic_vibe_music"
-        android:roundIcon="@drawable/ic_vibe_music"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
